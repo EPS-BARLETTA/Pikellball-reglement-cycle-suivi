@@ -358,7 +358,7 @@ function validRosterPortrait(value) {
           field.append(new Option('À associer', ''), new Option('Ignorer ce portrait', '-'),
             new Option('Ajouter comme nouvel élève', 'new'));
           candidates.forEach(p => field.append(new Option(p.name + (p.bib ? ' · n° ' + p.bib : ''), p.id)));
-          field.value = match;
+          field.value = match || (tile.name && !tile.manual ? 'new' : '');
           newName = document.createElement('input');
           newName.value = tile.name || '';
           newName.maxLength = 120;
@@ -465,6 +465,12 @@ function validRosterPortrait(value) {
         else update();
       };
       update();
+      const ready = selections();
+      if (!readIssue && ready.length === tiles.length && tiles.every(t => t.name && !t.manual) && new Set(ready.map(selectionKey)).size === ready.length) {
+        await commit.onclick();
+      } else {
+        progress.textContent += ' · Vérification nécessaire uniquement pour les noms non reconnus ou ambigus.';
+      }
     }
 
     (async () => {

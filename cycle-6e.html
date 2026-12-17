@@ -275,7 +275,7 @@ function climbSheet(){
   sizes??=mdSplit(ids,count).map(g=>g.length);
   let offset=0;
   const groups=sizes.map(k=>ids.slice(offset,offset+=k));
-  area.innerHTML='<h3>Départ · '+n+' participants</h3><div><button data-begin>Démarrer la montée-descente</button><button data-mix>↻ Mélanger les élèves</button></div>'+
+  area.innerHTML='<h3>Départ · '+n+' participants</h3><div><button data-begin>Enregistrer le départ</button><button data-mix>↻ Mélanger les élèves</button></div>'+
    '<label>Terrains <select data-count>'+Array.from({length:Math.floor(n/2)},(_,i)=>'<option '+(count===i+1?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label> '+[2,3,4].map(k=>'<button data-per="'+k+'">'+k+' par terrain</button>').join('')+
    '<small>Placement aléatoire au départ. Ajuste chaque terrain ou change le rang d’un élève. Le troisième arbitre.</small>'+
    groups.map((g,t)=>'<div class="court"><b>Terrain '+(t+1)+'</b> · <label>Élèves <select data-size="'+t+'">'+Array.from({length:n-1},(_,i)=>i+2).filter(k=>n-k!==1&&!(t>0&&n===k)&&n-k>=2*t).map(k=>'<option '+(g.length===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+g.map((id,j)=>'<div><select data-pos aria-label="Position de '+name(id)+'">'+ids.map((x,k)=>'<option '+(x===id?'selected':'')+'>'+(k+1)+'</option>').join('')+'</select> '+name(id)+' · '+(j<2?'Joueur '+(j+1):j===2?'Arbitre':'En attente')+'</div>').join('')+'</div>').join('');
@@ -297,23 +297,53 @@ function climbSheet(){
    setup()
   });
   area.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{const k=+b.dataset.per;count=Math.min(Math.floor(n/2),Math.ceil(n/k));sizes=null;setup()});
-  area.querySelector('[data-begin]').onclick=()=>{md={start:groups,rank:groups,groups,wins:[],rounds:[]};keep();draw();box.scrollTop=0}
+  area.querySelector('[data-begin]').onclick=()=>{md={simple:true,arrival:[],start:groups,rank:groups,groups,wins:[],rounds:[]};keep();draw();box.scrollTop=0}
+ }
+ function arrival(){
+  const all=md.start.flat(),chosen=md.arrival,slots=md.start.flatMap((g,i)=>g.map(()=>i+1));
+  const pending=all.filter(id=>!chosen.includes(id)).sort((a,b)=>name(a).localeCompare(name(b),'fr'));
+  area.innerHTML='<h3>Départ enregistré · '+all.length+' élèves</h3>'+
+   (!md.entering?'<p>Les élèves tournent librement. À la fin du tournoi, saisis uniquement leur position finale.</p><button data-arrive>Saisir l’arrivée</button><button data-track>Suivre les matchs et les scores</button><button data-change>Modifier le départ</button>':
+    '<h3>'+(pending.length?'Arrivée · terrain '+slots[chosen.length]+' · place '+(chosen.length+1)+'/'+all.length:'Arrivée complète')+'</h3><p>Touche les élèves dans l’ordre final, en commençant par le terrain 1.</p>'+
+    '<button data-undo '+(chosen.length?'':'disabled')+'>Annuler le dernier choix</button>'+
+    (pending.length?'<div>'+pending.map((id,i)=>'<button data-arrival="'+i+'">'+name(id)+'</button>').join('')+'</div>':'<button data-final>Valider le classement final</button>'))+
+   md.start.map((g,i)=>'<div class="court"><b>Terrain '+(i+1)+'</b><p>Départ · '+g.map(name).join(' · ')+'</p>'+(md.entering?'<p>Arrivée · '+chosen.filter((id,j)=>slots[j]===i+1).map(name).join(' · ')+'</p>':'')+'</div>').join('');
+  function bind(key,fn){const el=area.querySelector('[data-'+key+']');if(el)el.onclick=()=>{fn();keep();draw();box.scrollTop=0}}
+  bind('arrive',()=>md.entering=true);
+  bind('undo',()=>chosen.pop());
+  bind('track',()=>md.simple=false);
+  bind('final',()=>{let pos=0;md.rank=md.start.map(g=>chosen.slice(pos,pos+=g.length));md.done=true});
+  const change=area.querySelector('[data-change]');
+  if(change)change.onclick=()=>{ids.splice(0,n,...all);count=md.start.length;sizes=md.start.map(g=>g.length);setup()};
+  area.querySelectorAll('[data-arrival]').forEach(b=>b.onclick=()=>{chosen.push(pending[+b.dataset.arrival]);keep();draw()})
  }
  function draw(){
   const changed=md.start.flat().length!==n||md.start.flat().some(id=>!ids.includes(id));
   const open=!locked&&!md.done&&!changed;
+  if(open&&md.simple)return arrival();
+  md.scores??=[];
   area.innerHTML=(open?'<h3>Tour '+(md.rounds.length+1)+' · touche le gagnant</h3><small>L’arbitre joue ici au prochain tour. Le joueur qui monte arbitre si le terrain accueille au moins 3 élèves. En bas, le perdant prend ce rôle.</small>'+
-   md.groups.map((g,i)=>'<div class="court"><b>T'+(i+1)+'</b> · '+(g.length>2?'Arbitre <b>'+name(g[2])+'</b>':'Auto-arbitrage')+(g.length>3?' · Attente '+g.slice(3).map(name).join(', '):'')+'<div class="duo">'+g.slice(0,2).map((id,j)=>'<button data-win="'+(2*i+j)+'" aria-pressed="'+(md.wins[i]===id)+'">'+(md.wins[i]===id?'✓ ':'')+name(id)+'</button>').join('')+'</div></div>').join('')+
-   '<button data-next '+(md.groups.every((g,i)=>g.slice(0,2).includes(md.wins[i]))?'':'disabled')+'>Valider le tour</button> '+(md.rounds.length?'<button data-end '+(md.wins.some(Boolean)?'disabled':'')+'>Terminer et garder le classement</button>':'<button data-reset>Modifier le départ</button>')+(md.wins.some(Boolean)?'<small>Valide le tour ou retouche un gagnant pour le désélectionner.</small>':''):md.done?'<p>Classement enregistré pour les prochaines poules.</p>':changed?'<p>Appel modifié. Rétablis les participants de départ pour poursuivre.</p>':'<p>Matchs de poule commencés.</p>')+
-   '<h3>Départ → '+(md.done?'Arrivée':'Position actuelle')+' · '+md.rounds.length+' tour(s)</h3><small>Classement par terrain, puis ordre d’entrée sur le terrain.</small>'+
+   md.groups.map((g,i)=>'<div class="court"><b>T'+(i+1)+'</b> · '+(g.length>2?'Arbitre <b>'+name(g[2])+'</b>':'Auto-arbitrage')+(g.length>3?' · Attente '+g.slice(3).map(name).join(', '):'')+'<div class="duo">'+g.slice(0,2).map((id,j)=>'<button data-win="'+(2*i+j)+'" aria-pressed="'+(md.wins[i]===id)+'">'+(md.wins[i]===id?'✓ ':'')+name(id)+'</button>').join('')+'</div><details '+(md.scores[i]?.some(Boolean)?'open':'')+'><summary>Score facultatif</summary>'+g.slice(0,2).map((id,j)=>'<label>'+name(id)+' <input style="width:72px" type="number" min="0" max="999" inputmode="numeric" data-pts="'+(2*i+j)+'" value="'+esc(md.scores[i]?.[j]??'')+'"></label>').join('')+'</details></div>').join('')+
+   '<button data-next '+(md.groups.every((g,i)=>g.slice(0,2).includes(md.wins[i]))?'':'disabled')+'>Valider le tour</button> '+(md.rounds.length?'<button data-end '+((md.wins.some(Boolean)||md.scores.some(v=>v?.some(Boolean)))?'disabled':'')+'>Terminer et garder le classement</button>':'<button data-reset>Modifier le départ</button>')+(md.wins.some(Boolean)?'<small>Valide le tour ou retouche un gagnant pour le désélectionner.</small>':''):md.done?'<p>Classement enregistré pour les prochaines poules.</p>':changed?'<p>Appel modifié. Rétablis les participants de départ pour poursuivre.</p>':'<p>Matchs de poule commencés.</p>')+
+   '<h3>Départ → '+(md.done?'Arrivée':'Position actuelle')+(md.simple?'':' · '+md.rounds.length+' tour(s)')+'</h3><small>Classement par terrain, puis ordre d’entrée sur le terrain.</small>'+
    md.rank.map((g,i)=>'<div class="court"><b>T'+(i+1)+'</b>'+g.map(id=>'<div>'+name(id)+' · T'+(1+md.start.findIndex(a=>a.includes(id)))+' → T'+(i+1)+' · rang '+(1+md.rank.flat().indexOf(id))+'</div>').join('')+'</div>').join('')+
-   (md.done&&!locked?'<button data-use>Former les poules maintenant</button>':'')+md.rounds.map((r,k)=>'<details><summary>Tour '+(k+1)+'</summary>'+r.groups.map((g,i)=>'<p>T'+(i+1)+' · '+g.slice(0,2).map(id=>(r.wins[i]===id?'✓ ':'')+name(id)).join(' / ')+(g.length>2?' · Arbitre '+name(g[2]):'')+'</p>').join('')+'</details>').join('');
-  area.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>{const j=+b.dataset.win,i=Math.floor(j/2),id=md.groups[i][j%2];md.wins[i]=md.wins[i]===id?null:id;keep();draw()});
+   (md.done&&!locked?'<button data-use>Former les poules maintenant</button>':'')+md.rounds.map((r,k)=>'<details><summary>Tour '+(k+1)+'</summary>'+r.groups.map((g,i)=>'<p>T'+(i+1)+' · '+g.slice(0,2).map(id=>(r.wins[i]===id?'✓ ':'')+name(id)).join(' / ')+(r.scores?.[i]?.length?' · '+r.scores[i].map(esc).join(' – '):'')+(g.length>2?' · Arbitre '+name(g[2]):'')+'</p>').join('')+'</details>').join('');
+  area.querySelectorAll('[data-pts]').forEach(el=>el.oninput=()=>{
+   const k=+el.dataset.pts,i=Math.floor(k/2),v=md.scores[i]??=['',''];
+   v[k%2]=el.value;
+   md.wins[i]=v.every(x=>/^\d{1,3}$/.test(x))&&+v[0]!==+v[1]?md.groups[i][+v[0]>+v[1]?0:1]:null;
+   area.querySelectorAll('[data-win]').forEach((b,j)=>{if(Math.floor(j/2)===i){const id=md.groups[i][j%2],yes=md.wins[i]===id;b.setAttribute('aria-pressed',String(yes));b.innerHTML=(yes?'✓ ':'')+name(id)}});
+   area.querySelector('[data-next]').disabled=!md.groups.every((g,j)=>g.slice(0,2).includes(md.wins[j]));
+   const end=area.querySelector('[data-end]');if(end)end.disabled=md.wins.some(Boolean)||md.scores.some(v=>v?.some(Boolean));
+   keep()
+  });
+  area.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>{const j=+b.dataset.win,i=Math.floor(j/2),id=md.groups[i][j%2];md.scores[i]=null;md.wins[i]=md.wins[i]===id?null:id;keep();draw()});
   function on(k,fn){const b=area.querySelector('[data-'+k+']');if(b)b.onclick=fn}
+  if(open&&!md.rounds.length){const simple=document.createElement('button');simple.textContent='Départ et arrivée uniquement';simple.onclick=()=>{md.simple=true;md.arrival=[];md.entering=true;keep();draw()};area.prepend(simple)}
   on('reset',()=>{ids.splice(0,n,...md.start.flat());count=md.groups.length;sizes=md.start.map(g=>g.length);setup()});
   on('next',()=>{
    const groups=md.groups,wins=md.wins;
-   md.rounds.push({groups,wins});
+   md.rounds.push({groups,wins,scores:md.scores});md.scores=[];
    md.groups=mdNext(groups,wins);
    md.rank=md.groups.map((g,i)=>[i?groups[i-1].find((id,j)=>j<2&&id!==wins[i-1]):wins[0],...groups[i].slice(2),wins[i+1]??groups[i].slice(0,2).find(id=>id!==wins[i])]);
    md.wins=[];keep();draw();box.scrollTop=0

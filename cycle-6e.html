@@ -90,8 +90,62 @@ function applyPlan(){
   }
  });
 }
-function editPlan(){
- editTeachingCycle('Pickleball',basePlan,d.teachingPlan,connected?s-1:Math.max(0,Number(location.hash.slice(2))-1||0),async draft=>{
+function installCycleMenu(){
+ const add=(parent,label,fn)=>{
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.onclick=fn;parent.append(button);return button;
+ };
+ if(!connected){
+  const nav=document.getElementById('pbnav');
+  const edit=add(nav,'','');
+  edit.innerHTML='<span class="pbicon">✎</span><span class="pblabel">Modifier mon cycle</span>';
+  edit.title='Modifier mon cycle';edit.onclick=editPlan;
+  nav.querySelector('a[href="cycle-6e.html"]')?.after(edit);return;
+ }
+ const menu=document.createElement('dialog');menu.id='pbDrawer';
+ const viewer=document.createElement('dialog');viewer.id='pbResource';
+ const toggle=add(document.body,'☰',()=>menu.showModal());
+ toggle.id='pbLaunchMenu';toggle.setAttribute('aria-label','Menu Pickleball');toggle.setAttribute('aria-haspopup','dialog');
+ document.body.append(menu,viewer);
+ menu.innerHTML='<strong>Pickleball</strong>';
+ add(menu,'← Revenir à la séance',()=>menu.close());
+ menu.addEventListener('click',e=>{if(e.target===menu&&e.clientX>menu.getBoundingClientRect().right)menu.close()});
+ const heading=label=>{const h=document.createElement('h3');h.textContent=label;menu.append(h)};
+ function show(label){
+  menu.close();viewer.replaceChildren();
+  add(viewer,'← Retour à la séance',()=>viewer.close());
+  const title=document.createElement('strong');title.textContent=label;viewer.append(title);
+  viewer.showModal();
+ }
+ viewer.onclose=()=>viewer.replaceChildren();
+ heading('Ma préparation');
+ add(menu,'Consulter les séances',()=>{
+  show('Mon cycle');
+  const select=document.createElement('select'),body=document.createElement('div');
+  select.setAttribute('aria-label','Séance à consulter');
+  pages.forEach((el,i)=>select.add(new Option('S'+(i+1)+' · '+el.querySelector('h2').textContent,i)));
+  select.value=s-1;viewer.append(select,body);
+  select.onchange=()=>{
+   const page=pages[Number(select.value)].cloneNode(true);page.querySelector('nav')?.remove();
+   body.replaceChildren(...page.childNodes);viewer.scrollTop=0;
+  };select.onchange();
+  const edit=add(viewer,'Modifier cette séance',()=>{viewer.close();editPlan(Number(select.value))});body.before(edit);
+ });
+ add(menu,'✎ Modifier ou importer mon cycle',()=>{menu.close();editPlan()});
+ heading('Ressources');
+ for(const [label,url] of [['Règlement simple','index.html#intro'],['Règlement double','double.html#start'],['Montage du filet','index.html#mont0']]){
+  add(menu,label,()=>{
+   show(label);const frame=document.createElement('iframe');frame.title=label;frame.src=url;frame.allowFullscreen=true;viewer.append(frame);
+  });
+ }
+ add(menu,'Barème sur 20',()=>{
+  show('Évaluation');const body=document.createElement('div');
+  body.innerHTML=document.getElementById('bareme').innerHTML;viewer.append(body);
+ });
+}
+addEventListener('DOMContentLoaded',installCycleMenu);
+function editPlan(which){
+ editTeachingCycle('Pickleball',basePlan,d.teachingPlan,Number.isInteger(which)?which:connected?s-1:Math.max(0,Number(location.hash.slice(2))-1||0),async draft=>{
   const old=d.teachingPlan;d.teachingPlan=draft;
   if(!save()){d.teachingPlan=old;return false}
   applyPlan();return true;
@@ -676,4 +730,19 @@ function validRosterPortrait(value) {
 </style><style>
 body.connected-pb #panel .pb-sessions,body.connected-pb #panel details:has(#names,#rename,#remove),body.connected-pb #panel a[href="#bareme"]{display:none!important}
 body.connected-pb #prof[data-view=match] #panel{display:block!important}
+</style>
+<style>
+#pbLaunchMenu{position:fixed;left:0;top:42%;z-index:2147483647!important;background:#104c43;color:white;border:1px solid white;border-radius:0 12px 12px 0;font:22px system-ui;width:40px;height:54px;padding:0;cursor:pointer}
+body.connected-pb #prof #panel{padding-left:44px!important}
+#pbDrawer,#pbResource{box-sizing:border-box;border:0;color:#153a34;font:16px/1.5 system-ui;max-height:100dvh;background:#f6faf8;padding:18px;overflow:auto}
+#pbDrawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(330px,90vw);height:100dvh}
+#pbDrawer::backdrop,#pbResource::backdrop{background:#092b3966}
+#pbDrawer button,#pbResource button{display:inline-block;background:#155e51;color:white;text-align:left;font:600 16px system-ui;min-height:44px;border:0;border-radius:10px;padding:12px;margin:5px 10px 5px 0;cursor:pointer}
+#pbDrawer button{display:block;width:100%;margin:7px 0}
+#pbDrawer h3{margin:24px 0 6px;font-size:15px;color:#41645d}
+#pbDrawer strong{font-size:24px}
+#pbResource{width:98vw;max-width:98vw;height:96dvh;border-radius:16px;margin:auto}
+#pbResource iframe{display:block;width:100%;height:calc(96dvh - 100px);border:0}
+#pbResource select{display:block;width:100%;padding:12px;font-size:16px;margin:8px 0}
+#pbResource>div{max-width:880px;margin:auto;overflow-wrap:anywhere}
 </style>
